@@ -26,7 +26,14 @@
 
       <section class="scope-panel" aria-label="用户选择">
         <div class="scope-heading"><label for="scope">当前用户</label><button id="reload-scopes" class="text-button" type="button">刷新用户列表</button></div>
-        <div class="scope-fields"><input id="scope" list="scope-options" autocomplete="off" placeholder="选择用户，或粘贴 /note status 中的用户标识" aria-describedby="scope-hint" /><datalist id="scope-options"></datalist><button id="load-scope" class="button secondary" type="button">载入记忆</button></div>
+        <div class="scope-fields">
+          <div class="scope-combobox" id="scope-combobox">
+            <input id="scope" autocomplete="off" placeholder="选择用户，或粘贴 /note status 中的用户标识" aria-describedby="scope-hint" role="combobox" aria-expanded="false" aria-controls="scope-listbox" />
+            <button id="scope-toggle" class="scope-toggle" type="button" aria-label="展开用户列表" aria-hidden="true" tabindex="-1">▾</button>
+            <div id="scope-listbox" class="scope-listbox" role="listbox" aria-label="用户列表" hidden></div>
+          </div>
+          <button id="load-scope" class="button secondary" type="button">载入记忆</button>
+        </div>
         <p id="scope-hint" class="hint">记忆按平台和用户 ID 隔离；同一用户的私聊与群聊对话共享便签，不同用户互不可见。</p>
       </section>
 

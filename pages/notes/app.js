@@ -1,6 +1,6 @@
 const $ = (id) => document.getElementById(id);
 const bridge = window.AstrBotPluginPage;
-const state = { scope: "", layer: "all", page: 1, pages: 1, keyword: "", items: [], maxChars: 500, editing: null, deleting: null, generation: 0 };
+const state = { scope: "", layer: "all", page: 1, pages: 1, keyword: "", items: [], maxChars: 500, editing: null, deleting: null, generation: 0, scopeItems: [], scopeOpen: false, scopeActive: -1 };
 const names = { short: "短期便签", archived: "归档便签", important: "重要便签" };
 let noticeTimer;
 let settingsData = null;
@@ -149,16 +149,77 @@ async function refresh() {
 
 async function loadScopes() {
   const result = await bridge.apiGet("scopes");
-  $("scope-options").replaceChildren();
-  for (const item of result.items) {
-    const option = document.createElement("option");
-    option.value = item.scope;
-    option.label = item.label || item.scope;
-    $("scope-options").append(option);
-  }
+  state.scopeItems = result.items;
   state.maxChars = result.max_note_chars;
   $("note-content").maxLength = state.maxChars;
   if (!$("scope").value && result.items.length) $("scope").value = result.items[0].scope;
+  if (state.scopeOpen) renderScopeOptions(true);
+}
+
+// 自定义用户下拉框：原生 datalist 在 WebUI 的 WebView 中点击经常无法弹出候选，改为受控 combobox。
+function renderScopeOptions(filter) {
+  const box = $("scope-listbox");
+  const query = filter ? $("scope").value.trim().toLowerCase() : "";
+  const items = state.scopeItems.filter(
+    (item) =>
+      !query ||
+      item.scope.toLowerCase().includes(query) ||
+      (item.label || "").toLowerCase().includes(query),
+  );
+  state.scopeActive = -1;
+  box.replaceChildren();
+  if (!items.length) {
+    box.append(
+      element(
+        "p",
+        "scope-empty",
+        state.scopeItems.length ? "没有匹配的用户" : "还没有已知用户，可粘贴 /note status 显示的标识",
+      ),
+    );
+    return;
+  }
+  items.forEach((item) => {
+    const option = element("button", "scope-option");
+    option.type = "button";
+    option.setAttribute("role", "option");
+    option.append(element("span", "scope-option-label", item.label || item.scope));
+    if (item.label && item.label !== item.scope) {
+      option.append(element("span", "scope-option-scope", item.scope));
+    }
+    option.addEventListener("click", () => selectScope(item));
+    box.append(option);
+  });
+}
+
+function openScopeList(filter) {
+  state.scopeOpen = true;
+  $("scope-listbox").hidden = false;
+  $("scope").setAttribute("aria-expanded", "true");
+  renderScopeOptions(filter);
+}
+
+function closeScopeList() {
+  if (!state.scopeOpen) return;
+  state.scopeOpen = false;
+  $("scope-listbox").hidden = true;
+  $("scope").setAttribute("aria-expanded", "false");
+  state.scopeActive = -1;
+}
+
+function moveScopeActive(delta) {
+  const options = [...$("scope-listbox").querySelectorAll(".scope-option")];
+  if (!options.length) return;
+  const index = (state.scopeActive + delta + options.length) % options.length;
+  state.scopeActive = index;
+  options.forEach((node, i) => node.classList.toggle("active", i === index));
+  options[index].scrollIntoView({ block: "nearest" });
+}
+
+async function selectScope(item) {
+  $("scope").value = item.scope;
+  closeScopeList();
+  try { await loadScope(); }
+  catch (error) { notice(error.message, true); }
 }
 
 async function loadScope() {
@@ -307,7 +368,36 @@ $("settings-form").addEventListener("submit", async (event) => {
 
 $("load-scope").addEventListener("click", () => action($("load-scope"), loadScope));
 $("scope").addEventListener("keydown", (event) => {
-  if (event.key === "Enter") { event.preventDefault(); action($("load-scope"), loadScope); }
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    event.preventDefault();
+    if (!state.scopeOpen) openScopeList(true);
+    else moveScopeActive(event.key === "ArrowDown" ? 1 : -1);
+    return;
+  }
+  if (event.key === "Enter") {
+    event.preventDefault();
+    if (state.scopeOpen) {
+      const options = [...$("scope-listbox").querySelectorAll(".scope-option")];
+      if (state.scopeActive >= 0 && state.scopeActive < options.length) {
+        options[state.scopeActive].click();
+        return;
+      }
+      if (options.length === 1) { options[0].click(); return; }
+    }
+    action($("load-scope"), loadScope);
+    return;
+  }
+  if (event.key === "Escape") closeScopeList();
+});
+$("scope").addEventListener("focus", () => { if (!state.scopeOpen) openScopeList(false); });
+$("scope").addEventListener("click", () => { if (!state.scopeOpen) openScopeList(false); });
+$("scope").addEventListener("input", () => openScopeList(true));
+$("scope-toggle").addEventListener("click", () => {
+  if (state.scopeOpen) closeScopeList();
+  else { $("scope").focus(); openScopeList(false); }
+});
+document.addEventListener("pointerdown", (event) => {
+  if (state.scopeOpen && !$("scope-combobox").contains(event.target)) closeScopeList();
 });
 $("reload-scopes").addEventListener("click", () => action($("reload-scopes"), loadScopes));
 $("new-note").addEventListener("click", () => { try { openEditor(); } catch (error) { notice(error.message, true); } });

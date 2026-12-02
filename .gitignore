@@ -2,12 +2,14 @@ __pycache__/
 *.py[cod]
 .ruff_cache/
 .smoke/
+.venv/
+uv.lock
+.zcode/
+*.zip
 *.db
 *.db-shm
 *.db-wal
 
 # Local tests and development artifacts
 tests/
-.smoke/
-.zcode/
 NUL
